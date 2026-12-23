@@ -1,0 +1,10 @@
+{
+  "sounds": [
+    { "name": "petal_whoosh", "want": "a soft airy cloth or silk whoosh", "sound": "whoosh/sweep" },
+    { "name": "paper_rustle", "want": "soft paper sliding on a table", "sound": "slide/paper" },
+    { "name": "page_turn", "want": "turning a thick paper page", "sound": "next/page" },
+    { "name": "hover_soft", "want": "a very soft fingertip tap on paper", "sound": "hover/fingertip" },
+    { "name": "ribbon_snip", "want": "a crisp pair of scissors snipping ribbon", "sound": "delete/snip" },
+    { "name": "letter_seal", "want": "a soft felt piano chord note for completing a letter", "sound": "success/rise", "voice": "felt_piano", "dur": 0.7 }
+  ]
+}

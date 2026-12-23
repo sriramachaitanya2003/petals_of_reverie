@@ -1,0 +1,92 @@
+{
+ "theme": null,
+ "format": "mp3",
+ "formats": [
+  "mp3"
+ ],
+ "sounds": [
+  {
+   "name": "petal_whoosh",
+   "file": "petal_whoosh.mp3",
+   "files": [
+    "petal_whoosh.mp3"
+   ],
+   "sound": "whoosh/sweep",
+   "dur_s": 0.422,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 1,
+    "recording": "recording 1 of 1"
+   }
+  },
+  {
+   "name": "paper_rustle",
+   "file": "paper_rustle.mp3",
+   "files": [
+    "paper_rustle.mp3"
+   ],
+   "sound": "slide/paper",
+   "dur_s": 0.316,
+   "lufs_max": -14.4,
+   "loop": false,
+   "ok": true,
+   "member": {
+    "n": 1,
+    "of": 1,
+    "recording": "recording 1 of 1"
+   }
+  },
+  {
+   "name": "page_turn",
+   "file": "page_turn.mp3",
+   "files": [
+    "page_turn.mp3"
+   ],
+   "sound": "next/page",
+   "dur_s": 0.564,
+   "lufs_max": -14.5,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "hover_soft",
+   "file": "hover_soft.mp3",
+   "files": [
+    "hover_soft.mp3"
+   ],
+   "sound": "hover/fingertip",
+   "dur_s": 0.339,
+   "lufs_max": -17.6,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "ribbon_snip",
+   "file": "ribbon_snip.mp3",
+   "files": [
+    "ribbon_snip.mp3"
+   ],
+   "sound": "delete/snip",
+   "dur_s": 0.629,
+   "lufs_max": -14.1,
+   "loop": false,
+   "ok": true
+  },
+  {
+   "name": "letter_seal",
+   "file": "letter_seal.mp3",
+   "files": [
+    "letter_seal.mp3"
+   ],
+   "sound": "success/rise",
+   "dur_s": 0.7,
+   "lufs_max": -14.0,
+   "loop": false,
+   "ok": true,
+   "pitch": "G4"
+  }
+ ]
+}
