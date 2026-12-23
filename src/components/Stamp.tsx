@@ -5,13 +5,13 @@ interface StampProps {
   label?: string;
 }
 
-export const Stamp: React.FC<StampProps> = ({ onClick, label = 'SCROLL TO OPEN' }) => {
+export const Stamp: React.FC<StampProps> = ({ onClick, label = 'Next study' }) => {
   return (
     <button
       type="button"
       className="stamp-btn hud-interactive"
       onClick={onClick}
-      aria-label="Open next botanical letter"
+      aria-label="Explore next botanical study"
       title={label}
     >
       <svg viewBox="0 0 120 120" width="100%" height="100%" fill="none" className="stamp-spin">
@@ -27,18 +27,18 @@ export const Stamp: React.FC<StampProps> = ({ onClick, label = 'SCROLL TO OPEN' 
         />
         <defs>
           <path
-            id="envoi-stamp-circle"
+            id="reverie-stamp-circle"
             d="M60,60 m-32,0 a32,32 0 1,1 64,0 a32,32 0 1,1 -64,0"
           />
         </defs>
         <text
           fill="currentColor"
-          fontSize="6.6"
-          letterSpacing="2.4"
+          fontSize="6.4"
+          letterSpacing="2.1"
           opacity="0.78"
         >
-          <textPath href="#envoi-stamp-circle" startOffset="4%">
-            ENVOI · LETTERS IN FLOWERS · SCROLL ·
+          <textPath href="#reverie-stamp-circle" startOffset="2%">
+            REVERIE · WEBGL BOTANICAL STUDY ·
           </textPath>
         </text>
         {/* Minimal pressed botanical emblem */}

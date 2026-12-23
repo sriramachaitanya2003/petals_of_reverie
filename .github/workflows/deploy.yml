@@ -1,4 +1,4 @@
-name: Deploy envoi. to GitHub Pages
+name: Deploy Petals of Reverie to GitHub Pages
 
 on:
   push:

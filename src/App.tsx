@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Minus, Plus, Trash2, Volume2, VolumeX, X, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, Check, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import {
   BOUQUETS,
   BOUQUET_IMAGES,
@@ -12,26 +12,20 @@ import { EnvoiScene } from './scene/EnvoiScene';
 import { soundEngine } from './audio/soundEngine';
 import { Stamp } from './components/Stamp';
 
-type DrawerKind = null | 'letters' | 'atelier' | 'composer' | 'delivery' | 'bag';
+type DrawerKind = null | 'plates' | 'craft' | 'studio' | 'stack' | 'saved';
 
-interface BagItem {
+interface SavedStudy {
   uid: string;
   bouquetId: BouquetId;
+  plateNumber: string;
   title: string;
+  watermark: string;
   wrapColor: string;
   ribbonColor: string;
-  size: 'Standard' | 'Generous' | 'Grand';
-  to: string;
-  note: string;
-  unitPrice: number;
-  qty: number;
+  density: 'Minimal' | 'Balanced' | 'Lush';
+  label: string;
+  caption: string;
 }
-
-const SIZE_MULTIPLIERS: Record<BagItem['size'], number> = {
-  Standard: 0,
-  Generous: 24,
-  Grand: 52,
-};
 
 export default function App() {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -40,22 +34,22 @@ export default function App() {
   const [loadPct, setLoadPct] = useState(0);
   const [introBursting, setIntroBursting] = useState(false);
   const [introDone, setIntroDone] = useState(false);
-  const [slideIndex, setSlideIndex] = useState(0); // 0..5 = bouquets, 6 = SIX LETTERS, 7 = WHAT WILL YOU SAY?
+  const [slideIndex, setSlideIndex] = useState(0); // 0..5 = studies 01..06, 6 = SIX STUDIES, 7 = BUILT FOR THE BROWSER
   const [drawer, setDrawer] = useState<DrawerKind>(null);
   const [soundOn, setSoundOn] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [orderPlaced, setOrderPlaced] = useState(false);
 
-  // Composer state
-  const [compIdx, setCompIdx] = useState(0);
-  const [compWrap, setCompWrap] = useState(BOUQUETS[0].wrapColor);
-  const [compRibbon, setCompRibbon] = useState(BOUQUETS[0].ribbonColor);
-  const [compSize, setCompSize] = useState<BagItem['size']>('Standard');
-  const [compTo, setCompTo] = useState('');
-  const [compNote, setCompNote] = useState(BOUQUETS[0].cardReads.replace(/[“”]/g, ''));
+  // Stage Lab / Studio controls
+  const [labIdx, setLabIdx] = useState(0);
+  const [labAccentBg, setLabAccentBg] = useState(BOUQUETS[0].wrapColor);
+  const [labRibbon, setLabRibbon] = useState(BOUQUETS[0].ribbonColor);
+  const [labDensity, setLabDensity] = useState<SavedStudy['density']>('Balanced');
+  const [labLabel, setLabLabel] = useState('');
+  const [labCaption, setLabCaption] = useState(BOUQUETS[0].cardReads.replace(/[“”]/g, ''));
 
-  // Shopping bag state
-  const [bag, setBag] = useState<BagItem[]>([]);
+  // Saved snapshots (replaces e-commerce bag!)
+  const [saved, setSaved] = useState<SavedStudy[]>([]);
+  const [snapshotCleared, setSnapshotCleared] = useState(false);
 
   const wheelLockRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
@@ -65,7 +59,7 @@ export default function App() {
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2400);
   }, []);
 
-  // Boot Three.js + Sculta WebGL stage once
+  // Boot Three.js WebGL stage once
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -81,24 +75,20 @@ export default function App() {
     };
   }, []);
 
-  // Keep 3D stage synced with slideIndex
-  const goToSlide = useCallback(
-    (next: number) => {
-      const clamped = Math.max(0, Math.min(7, next));
-      setSlideIndex((prev) => {
-        if (prev === clamped) return prev;
-        soundEngine.play('petal_whoosh', { rateJitter: 0.08 });
-        sceneRef.current?.setSlide(clamped);
-        return clamped;
-      });
-    },
-    [],
-  );
+  const goToSlide = useCallback((next: number) => {
+    const clamped = Math.max(0, Math.min(7, next));
+    setSlideIndex((prev) => {
+      if (prev === clamped) return prev;
+      soundEngine.play('petal_whoosh', { rateJitter: 0.08 });
+      sceneRef.current?.setSlide(clamped);
+      return clamped;
+    });
+  }, []);
 
-  // Live atelier tint preview on the 3D bouquet
+  // Live ribbon tint preview inside the Stage Lab
   useEffect(() => {
-    sceneRef.current?.tintBouquet(compIdx, compWrap, compRibbon);
-  }, [compIdx, compWrap, compRibbon]);
+    sceneRef.current?.tintBouquet(labIdx, labAccentBg, labRibbon);
+  }, [labIdx, labAccentBg, labRibbon]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -120,7 +110,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [introDone, drawer, slideIndex, goToSlide]);
 
-  // Smooth wheel scroll pagination
+  // Smooth wheel pagination
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       if (!introDone || drawer) return;
@@ -128,11 +118,7 @@ export default function App() {
       if (now - wheelLockRef.current < 620) return;
       if (Math.abs(e.deltaY) < 24 && Math.abs(e.deltaX) < 24) return;
       const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (delta > 0) {
-        goToSlide(slideIndex + 1);
-      } else {
-        goToSlide(slideIndex - 1);
-      }
+      goToSlide(delta > 0 ? slideIndex + 1 : slideIndex - 1);
       wheelLockRef.current = now;
     };
     window.addEventListener('wheel', onWheel, { passive: true });
@@ -153,70 +139,62 @@ export default function App() {
   };
 
   const openDrawer = (kind: DrawerKind) => {
-    setOrderPlaced(false);
+    setSnapshotCleared(false);
     setDrawer(kind);
-    if (kind === 'letters') soundEngine.play('page_turn');
+    if (kind === 'plates') soundEngine.play('page_turn');
     else if (kind) soundEngine.play('paper_rustle');
   };
 
-  const openComposerFor = (idx: number) => {
+  const openStudioFor = (idx: number) => {
     const b = BOUQUETS[idx];
-    setCompIdx(idx);
-    setCompWrap(b.wrapColor);
-    setCompRibbon(b.ribbonColor);
-    setCompSize('Standard');
-    setCompNote(b.cardReads.replace(/[“”]/g, ''));
+    setLabIdx(idx);
+    setLabAccentBg(b.wrapColor);
+    setLabRibbon(b.ribbonColor);
+    setLabDensity('Balanced');
+    setLabCaption(b.cardReads.replace(/[“”]/g, ''));
     goToSlide(idx);
-    openDrawer('composer');
+    openDrawer('studio');
   };
 
   const handleToggleSound = async () => {
     const on = await soundEngine.toggle();
     setSoundOn(on);
-    showToast(on ? 'Atelier sound on' : 'Sound muted');
+    showToast(on ? 'Audio cues enabled' : 'Audio muted');
   };
 
-  const addCurrentToBag = () => {
-    const spec = BOUQUETS[compIdx];
-    const unitPrice = spec.price + SIZE_MULTIPLIERS[compSize];
-    const uid = `${spec.id}-${compSize}-${compWrap}-${compRibbon}-${compNote}`;
-    setBag((prev) => {
-      const existing = prev.find((it) => it.uid === uid);
-      if (existing) {
-        return prev.map((it) => (it.uid === uid ? { ...it, qty: it.qty + 1 } : it));
-      }
+  const saveCurrentStudy = () => {
+    const spec = BOUQUETS[labIdx];
+    const uid = `${spec.id}-${labRibbon}-${labDensity}-${labLabel}-${labCaption}`;
+    setSaved((prev) => {
+      if (prev.some((it) => it.uid === uid)) return prev;
       return [
-        ...prev,
         {
           uid,
           bouquetId: spec.id,
+          plateNumber: spec.number,
           title: spec.label
             .toLowerCase()
             .replace(/\b\w/g, (c) => c.toUpperCase()),
-          wrapColor: compWrap,
-          ribbonColor: compRibbon,
-          size: compSize,
-          to: compTo.trim() || 'You',
-          note: compNote.trim() || spec.cardReads.replace(/[“”]/g, ''),
-          unitPrice,
-          qty: 1,
+          watermark: spec.watermark,
+          wrapColor: labAccentBg,
+          ribbonColor: labRibbon,
+          density: labDensity,
+          label: labLabel.trim() || `Study ${spec.number}`,
+          caption: labCaption.trim() || spec.cardReads.replace(/[“”]/g, ''),
         },
+        ...prev,
       ];
     });
     soundEngine.play('ribbon_snip');
     window.setTimeout(() => soundEngine.play('letter_seal'), 160);
     sceneRef.current?.triggerCelebrationBurst();
-    setDrawer('bag');
-    showToast(`Added ${spec.watermark} to bag`);
+    setDrawer('saved');
+    showToast(`Saved ${spec.watermark} preset`);
   };
 
   const activeBouquet = BOUQUETS[Math.min(slideIndex, BOUQUETS.length - 1)];
   const isFinale = slideIndex >= 6;
-  const bagCount = useMemo(() => bag.reduce((s, i) => s + i.qty, 0), [bag]);
-  const bagTotal = useMemo(() => bag.reduce((s, i) => s + i.qty * i.unitPrice, 0), [bag]);
 
-  // Dynamic CSS custom properties for silky color morphing across all 8 chapters
-  // (transitions straight into deep emerald N° 01 the instant the intro Ranunculus bursts!)
   const themeVars = useMemo(() => {
     if ((!introDone && !introBursting) || isFinale) {
       return {
@@ -240,18 +218,18 @@ export default function App() {
 
   return (
     <div className="stage" style={themeVars} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {/* Sunburst rays on N° 04 The Goodnight */}
+      {/* Sunburst rays on Study 04 Nocturne */}
       <div className={`rays-overlay ${introDone && slideIndex === 3 ? 'is-active' : ''}`} />
       <div className="paper-grain" />
 
-      {/* Ghost botanical watermark behind 3D bouquet */}
+      {/* Ghost botanical watermark behind the study */}
       {introDone && !isFinale && (
         <div className="watermark" aria-hidden="true">
           {activeBouquet.watermark}
         </div>
       )}
 
-      {/* Fullscreen Three.js + Sculta WebGL Stage */}
+      {/* Fullscreen Three.js WebGL Stage */}
       <div ref={hostRef} className={`webgl-host ${isFinale ? 'is-finale' : ''}`} />
 
       {/* Preloader overlay */}
@@ -262,10 +240,10 @@ export default function App() {
         aria-live="polite"
       >
         <div className="preloader-wordmark">
-          envoi<span className="brand-dot">.</span>
+          reverie<span className="brand-dot">.</span>
         </div>
         <div className="preloader-caption">
-          LETTERS, WRITTEN IN FLOWERS &nbsp;{String(loadPct).padStart(3, '0')}
+          PETALS OF REVERIE &nbsp;·&nbsp; {String(loadPct).padStart(3, '0')}
         </div>
         <button
           type="button"
@@ -275,7 +253,7 @@ export default function App() {
             sceneRef.current?.skipIntro();
           }}
         >
-          Enter atelier
+          Skip intro
         </button>
       </div>
 
@@ -289,56 +267,56 @@ export default function App() {
             onClick={() => goToSlide(0)}
             onMouseEnter={() => soundEngine.play('hover_soft')}
           >
-            envoi<span className="brand-dot">.</span>
+            reverie<span className="brand-dot">.</span>
           </button>
 
           <nav className="nav hud-interactive" aria-label="Primary">
             <button
               type="button"
               className="nav-link nav-hide-mobile"
-              onClick={() => openDrawer('letters')}
+              onClick={() => openDrawer('plates')}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              Letters
+              Plates
             </button>
             <button
               type="button"
               className="nav-link nav-hide-mobile"
-              onClick={() => openDrawer('atelier')}
+              onClick={() => openDrawer('craft')}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              Atelier
+              Craft
             </button>
             <button
               type="button"
               className="nav-link"
-              onClick={() => openComposerFor(Math.min(slideIndex, 5))}
+              onClick={() => openStudioFor(Math.min(slideIndex, 5))}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              Write a bouquet
+              Stage Lab
             </button>
             <button
               type="button"
               className="nav-link nav-hide-mobile"
-              onClick={() => openDrawer('delivery')}
+              onClick={() => openDrawer('stack')}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              Delivery
+              Stack
             </button>
             <button
               type="button"
               className="nav-link bag-btn"
-              onClick={() => openDrawer('bag')}
+              onClick={() => openDrawer('saved')}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              <span>Bag</span>
-              <span className="bag-count">{bagCount}</span>
+              <span>Saved</span>
+              <span className="bag-count">{saved.length}</span>
             </button>
             <button
               type="button"
               className={`sound-btn ${soundOn ? 'is-on' : ''}`}
               onClick={handleToggleSound}
-              aria-label={soundOn ? 'Mute sound effects' : 'Enable sound effects'}
+              aria-label={soundOn ? 'Mute audio cues' : 'Enable audio cues'}
               title={soundOn ? 'Mute Earshot audio' : 'Enable subtle Earshot audio'}
             >
               {soundOn ? <Volume2 size={13} strokeWidth={1.6} /> : <VolumeX size={13} strokeWidth={1.6} />}
@@ -346,11 +324,11 @@ export default function App() {
           </nav>
         </header>
 
-        {/* Active Bouquet Slide (01..06) */}
+        {/* Active Study Slide (01..06) */}
         <main className={`letter-content ${!introDone || isFinale ? 'is-hidden' : ''}`}>
           <div className="letter-left hud-interactive">
             <div className="eyebrow">
-              <span>N° {activeBouquet.number}</span>
+              <span>PLATE {activeBouquet.number}</span>
               <span className="eyebrow-rule" />
               <span>{activeBouquet.label}</span>
             </div>
@@ -366,11 +344,11 @@ export default function App() {
             <button
               type="button"
               className="send-cta"
-              onClick={() => openComposerFor(Math.min(slideIndex, 5))}
+              onClick={() => openStudioFor(Math.min(slideIndex, 5))}
               onMouseEnter={() => soundEngine.play('hover_soft')}
             >
-              <span>SEND THIS LETTER</span>
-              <span className="send-price">€{activeBouquet.price}</span>
+              <span>OPEN IN STAGE LAB</span>
+              <span className="send-price">{activeBouquet.number}</span>
               <span className="send-arrow" aria-hidden="true">
                 <span className="send-arrow-line" />
                 <ArrowRight size={13} strokeWidth={1.4} />
@@ -378,74 +356,74 @@ export default function App() {
             </button>
           </div>
 
-          {/* Center column stays intentionally clear for the live 3D bouquet */}
+          {/* Center stays clear for the hero botanical study */}
           <div aria-hidden="true" />
 
-          <aside className="letter-right hud-interactive" aria-label="Bouquet details">
+          <aside className="letter-right hud-interactive" aria-label="Study details">
             <div className="meta-block">
-              <span className="meta-label">In the letter</span>
+              <span className="meta-label">Specimens</span>
               <span className="meta-value">{activeBouquet.inTheLetter}</span>
             </div>
             <div className="meta-block">
-              <span className="meta-label">Sent for</span>
+              <span className="meta-label">Palette</span>
               <span className="meta-value">{activeBouquet.sentFor}</span>
             </div>
             <div className="meta-block">
-              <span className="meta-label">The card reads</span>
+              <span className="meta-label">Motion note</span>
               <span className="meta-quote">{activeBouquet.cardReads}</span>
             </div>
           </aside>
         </main>
 
-        {/* Finale Stage 07: SIX LETTERS. Every feeling. */}
+        {/* Finale Stage 07 */}
         <section className={`finale-content ${introDone && slideIndex === 6 ? 'is-active' : ''}`} aria-hidden={slideIndex !== 6}>
           <h2 className="finale-headline">
-            SIX LETTERS.
-            <span className="finale-italic">Every feeling.</span>
+            SIX STUDIES.
+            <span className="finale-italic">One canvas.</span>
           </h2>
         </section>
 
-        {/* Finale Stage 08: WHAT WILL you say? */}
+        {/* Finale Stage 08 */}
         <section className={`finale-content ${introDone && slideIndex === 7 ? 'is-active' : ''}`} aria-hidden={slideIndex !== 7}>
           <h2 className="finale-headline">
-            WHAT WILL
-            <span className="finale-italic">you say?</span>
+            BUILT FOR
+            <span className="finale-italic">the browser.</span>
           </h2>
           <p className="finale-sub">
-            Hand-tied in our atelier and delivered the same day, with your words on the card.
+            An interactive frontend & WebGL motion study crafted with Three.js, TypeScript, and procedural audio.
           </p>
           <button
             type="button"
             className="finale-pill"
-            onClick={() => openComposerFor(0)}
+            onClick={() => openStudioFor(0)}
             onMouseEnter={() => soundEngine.play('hover_soft')}
           >
-            <span>WRITE YOUR LETTER</span>
+            <span>OPEN STAGE LAB</span>
             <ArrowRight size={14} strokeWidth={1.4} />
           </button>
         </section>
 
         {introDone && !isFinale && (
-          <div className="drag-hint">Drag to turn · Scroll to read</div>
+          <div className="drag-hint">Drag to tilt · Scroll to explore</div>
         )}
 
         {/* Bottom bar */}
         <footer className={`bottombar ${introDone ? 'is-visible' : ''}`}>
           <div className="counter hud-interactive" aria-live="polite">
-            <span className="counter-no">N°</span>
+            <span className="counter-no">NO.</span>
             <span className="counter-cur">
               {isFinale ? '06' : activeBouquet.number}
             </span>
             <span className="counter-tot">/ 06</span>
           </div>
 
-          <div className="progress-nav hud-interactive" role="navigation" aria-label="Letter navigation">
+          <div className="progress-nav hud-interactive" role="navigation" aria-label="Study navigation">
             <button
               type="button"
               className="progress-arrow"
               disabled={slideIndex === 0}
               onClick={() => goToSlide(slideIndex - 1)}
-              aria-label="Previous letter"
+              aria-label="Previous study"
             >
               <ArrowLeft size={14} strokeWidth={1.4} />
             </button>
@@ -456,7 +434,7 @@ export default function App() {
                   type="button"
                   className={`progress-dash ${Math.min(slideIndex, 5) === i && !isFinale ? 'is-active' : ''}`}
                   onClick={() => goToSlide(i)}
-                  aria-label={`Go to letter ${b.number}: ${b.label}`}
+                  aria-label={`Go to plate ${b.number}: ${b.label}`}
                 />
               ))}
             </div>
@@ -464,7 +442,7 @@ export default function App() {
               type="button"
               className="progress-arrow is-primary"
               onClick={() => goToSlide(slideIndex < 7 ? slideIndex + 1 : 0)}
-              aria-label={slideIndex < 7 ? 'Next letter' : 'Return to first letter'}
+              aria-label={slideIndex < 7 ? 'Next study' : 'Return to first study'}
             >
               <ArrowRight size={14} strokeWidth={1.4} />
             </button>
@@ -472,17 +450,17 @@ export default function App() {
 
           <Stamp
             onClick={() => goToSlide(slideIndex < 7 ? slideIndex + 1 : 0)}
-            label={slideIndex < 7 ? 'Next chapter' : 'Back to start'}
+            label={slideIndex < 7 ? 'Next study' : 'Back to start'}
           />
         </footer>
       </div>
 
-      {/* Letters Index Modal */}
-      {drawer === 'letters' && (
+      {/* Plates Index Modal */}
+      {drawer === 'plates' && (
         <div className="drawer-backdrop is-center" onClick={() => setDrawer(null)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Six botanical letters">
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Six botanical studies">
             <div className="drawer-head">
-              <h2 className="drawer-title">Six Letters</h2>
+              <h2 className="drawer-title">Six Plates</h2>
               <button type="button" className="close-btn" onClick={() => setDrawer(null)} aria-label="Close">
                 <X size={16} />
               </button>
@@ -510,12 +488,12 @@ export default function App() {
                       filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.18))',
                     }}
                   />
-                  <span className="letter-card-num">N° {b.number} · {b.label}</span>
+                  <span className="letter-card-num">PLATE {b.number} · {b.label}</span>
                   <span className="letter-card-title" style={{ color: b.accent }}>
                     {b.italicLine}
                   </span>
                   <span className="letter-card-stems">{b.inTheLetter}</span>
-                  <span className="letter-card-price">€{b.price}</span>
+                  <span className="letter-card-price">{b.watermark}</span>
                 </button>
               ))}
             </div>
@@ -523,39 +501,39 @@ export default function App() {
         </div>
       )}
 
-      {/* Atelier Modal */}
-      {drawer === 'atelier' && (
+      {/* Craft Modal */}
+      {drawer === 'craft' && (
         <div className="drawer-backdrop is-center" onClick={() => setDrawer(null)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="About the Atelier">
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Frontend craft breakdown">
             <div className="drawer-head">
-              <h2 className="drawer-title">The Atelier</h2>
+              <h2 className="drawer-title">Interactive Craft</h2>
               <button type="button" className="close-btn" onClick={() => setDrawer(null)} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
-            <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', fontStyle: 'italic', lineHeight: 1.4, marginTop: 0 }}>
-              Every bouquet is tied to order from seasonal growers, wrapped in crisp cotton-linen paper, and sealed in poured wax alongside your handwritten card.
+            <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.48rem', fontStyle: 'italic', lineHeight: 1.4, marginTop: 0 }}>
+              A frontend engineering showcase pairing tactile editorial typography with real-time WebGL depth, directional particle storms, and restrained sound design.
             </p>
             <div className="letters-grid" style={{ marginTop: '1.5rem' }}>
               <div className="letter-card">
-                <span className="letter-card-num">01 · Geometry</span>
-                <span className="letter-card-title">Sculpted Craft</span>
+                <span className="letter-card-num">01 · Rendering</span>
+                <span className="letter-card-title">Depth Stage</span>
                 <span className="letter-card-stems">
-                  Wrapping cones, pleated tissue collars, double-loop satin bows, stem bundles, and wax seals sculpted parametrically with Sculta into watertight 3D models.
+                  Curved 3D portrait meshes layered between rear and foreground instanced petal pools, softly feathered DoF fly-bys, and Catmull-Rom satin ribbons.
                 </span>
               </div>
               <div className="letter-card">
-                <span className="letter-card-num">02 · Soundscape</span>
-                <span className="letter-card-title">Tactile Audio</span>
+                <span className="letter-card-num">02 · Motion</span>
+                <span className="letter-card-title">Physics & Input</span>
                 <span className="letter-card-stems">
-                  Optional subtle foley—paper slides, silk whooshes, ribbon snips, and a soft felt piano seal—generated offline with Earshot.
+                  Wheel pagination, touch swipe, keyboard navigation, spring-back drag tilt, radial bloom intro, and reduced-motion accessibility support.
                 </span>
               </div>
               <div className="letter-card">
-                <span className="letter-card-num">03 · Delivery</span>
-                <span className="letter-card-title">Same-Day Care</span>
+                <span className="letter-card-num">03 · Audio</span>
+                <span className="letter-card-title">Subtle Foley</span>
                 <span className="letter-card-stems">
-                  Stems travel wrapped in chilled hydration pads so blooms open slowly across 7–10 days on your recipient’s table.
+                  Opt-in Web Audio playback featuring paper slides, silk air sweeps, scissor snips, and a soft felt piano chord synthesized with Earshot.
                 </span>
               </div>
             </div>
@@ -563,104 +541,105 @@ export default function App() {
         </div>
       )}
 
-      {/* Delivery Modal */}
-      {drawer === 'delivery' && (
+      {/* Tech Stack Modal */}
+      {drawer === 'stack' && (
         <div className="drawer-backdrop is-center" onClick={() => setDrawer(null)}>
-          <div className="modal-panel" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Delivery details">
+          <div className="modal-panel" style={{ maxWidth: 580 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Technical stack">
             <div className="drawer-head">
-              <h2 className="drawer-title">Delivery & Care</h2>
+              <h2 className="drawer-title">Technical Stack</h2>
               <button type="button" className="close-btn" onClick={() => setDrawer(null)} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
-            <p className="field-label" style={{ marginTop: 0 }}>Same-day bicycle courier</p>
+            <p className="field-label" style={{ marginTop: 0 }}>Core Frontend</p>
             <p style={{ fontSize: '0.9rem', lineHeight: 1.6, marginTop: 0 }}>
-              Order before <strong>14:00</strong> for same-day hand delivery across Paris, London, Amsterdam, and Berlin. Morning (09–12), afternoon (12–16), and evening (16–20) windows available.
+              <strong>React 18</strong>, <strong>TypeScript</strong>, and <strong>Vite</strong> with CSS custom-property theme morphing across all eight chapters, keyboard navigation, and zero external state libraries.
             </p>
-            <p className="field-label" style={{ marginTop: '1.25rem' }}>Care ritual</p>
+            <p className="field-label" style={{ marginTop: '1.25rem' }}>WebGL & Assets</p>
             <p style={{ fontSize: '0.9rem', lineHeight: 1.6, marginTop: 0 }}>
-              Trim stems 2 cm at an angle, place in cool fresh water away from direct radiators, and refresh every two days to keep ranunculus, dahlias, and anemones luminous.
+              <strong>Three.js</strong> powers the perspective camera, three-point studio lighting, spline ribbons, and 850+ instanced curved petals textured via procedural HTML5 canvas alpha & vein maps.
             </p>
-            <button type="button" className="primary-btn" style={{ marginTop: '1rem' }} onClick={() => openComposerFor(Math.min(slideIndex, 5))}>
-              Write a bouquet now
+            <button type="button" className="primary-btn" style={{ marginTop: '1rem' }} onClick={() => openStudioFor(Math.min(slideIndex, 5))}>
+              Try the Stage Lab
             </button>
           </div>
         </div>
       )}
 
-      {/* Write a Bouquet Composer Drawer */}
-      {drawer === 'composer' && (
+      {/* Stage Lab Drawer */}
+      {drawer === 'studio' && (
         <div className="drawer-backdrop" onClick={() => setDrawer(null)}>
-          <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Write a bouquet">
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Stage Lab">
             <div className="drawer-head">
-              <h2 className="drawer-title">Write a Bouquet</h2>
+              <h2 className="drawer-title">Stage Lab</h2>
               <button type="button" className="close-btn" onClick={() => setDrawer(null)} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="comp-bouquet">Choose your letter</label>
+              <label className="field-label" htmlFor="lab-plate">Active plate</label>
               <select
-                id="comp-bouquet"
+                id="lab-plate"
                 className="field-select"
-                value={compIdx}
+                value={labIdx}
                 onChange={(e) => {
                   const next = Number(e.target.value);
-                  setCompIdx(next);
-                  setCompWrap(BOUQUETS[next].wrapColor);
-                  setCompRibbon(BOUQUETS[next].ribbonColor);
-                  setCompNote(BOUQUETS[next].cardReads.replace(/[“”]/g, ''));
+                  setLabIdx(next);
+                  setLabAccentBg(BOUQUETS[next].wrapColor);
+                  setLabRibbon(BOUQUETS[next].ribbonColor);
+                  setLabCaption(BOUQUETS[next].cardReads.replace(/[“”]/g, ''));
                   goToSlide(next);
                   soundEngine.play('paper_rustle');
                 }}
               >
                 {BOUQUETS.map((b, i) => (
                   <option key={b.id} value={i}>
-                    N° {b.number} — {b.label} ({b.watermark}) · €{b.price}
+                    PLATE {b.number} — {b.label} ({b.watermark})
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="field">
-              <span className="field-label">Bouquet fullness</span>
+              <span className="field-label">Atmosphere preset</span>
               <div className="swatch-row">
-                {(['Standard', 'Generous', 'Grand'] as BagItem['size'][]).map((sz) => (
+                {(['Minimal', 'Balanced', 'Lush'] as SavedStudy['density'][]).map((mode) => (
                   <button
-                    key={sz}
+                    key={mode}
                     type="button"
                     className="letter-card"
                     style={{
                       padding: '0.5rem 0.9rem',
-                      background: compSize === sz ? '#241e1c' : 'transparent',
-                      color: compSize === sz ? '#f4efe7' : '#241e1c',
+                      background: labDensity === mode ? '#241e1c' : 'transparent',
+                      color: labDensity === mode ? '#f4efe7' : '#241e1c',
                       fontSize: '0.74rem',
                     }}
                     onClick={() => {
-                      setCompSize(sz);
+                      setLabDensity(mode);
+                      sceneRef.current?.triggerCelebrationBurst();
                       soundEngine.play('hover_soft');
                     }}
                   >
-                    {sz} {SIZE_MULTIPLIERS[sz] > 0 ? `+€${SIZE_MULTIPLIERS[sz]}` : ''}
+                    {mode}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="field">
-              <span className="field-label">Wrapping paper</span>
+              <span className="field-label">Swatch reference</span>
               <div className="swatch-row">
                 {WRAP_SWATCHES.map((s) => (
                   <button
                     key={s.color}
                     type="button"
-                    className={`swatch ${compWrap === s.color ? 'is-selected' : ''}`}
+                    className={`swatch ${labAccentBg === s.color ? 'is-selected' : ''}`}
                     style={{ background: s.color }}
                     title={s.name}
                     aria-label={s.name}
                     onClick={() => {
-                      setCompWrap(s.color);
+                      setLabAccentBg(s.color);
                       soundEngine.play('paper_rustle');
                     }}
                   />
@@ -669,18 +648,18 @@ export default function App() {
             </div>
 
             <div className="field">
-              <span className="field-label">Silk ribbon & wax seal (updates live in 3D)</span>
+              <span className="field-label">3D silk ribbon tint (live)</span>
               <div className="swatch-row">
                 {RIBBON_SWATCHES.map((s) => (
                   <button
                     key={s.color}
                     type="button"
-                    className={`swatch ${compRibbon === s.color ? 'is-selected' : ''}`}
+                    className={`swatch ${labRibbon === s.color ? 'is-selected' : ''}`}
                     style={{ background: s.color }}
                     title={s.name}
                     aria-label={s.name}
                     onClick={() => {
-                      setCompRibbon(s.color);
+                      setLabRibbon(s.color);
                       soundEngine.play('hover_soft');
                     }}
                   />
@@ -689,54 +668,54 @@ export default function App() {
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="comp-to">Recipient</label>
+              <label className="field-label" htmlFor="lab-label">Preset title</label>
               <input
-                id="comp-to"
+                id="lab-label"
                 className="field-input"
                 type="text"
-                placeholder="For Clara"
-                value={compTo}
-                onChange={(e) => setCompTo(e.target.value)}
+                placeholder={`Study ${BOUQUETS[labIdx].number}`}
+                value={labLabel}
+                onChange={(e) => setLabLabel(e.target.value)}
               />
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="comp-note">Your words on the card</label>
+              <label className="field-label" htmlFor="lab-caption">Technical annotation</label>
               <textarea
-                id="comp-note"
+                id="lab-caption"
                 className="field-textarea"
                 rows={3}
                 maxLength={140}
-                value={compNote}
-                onChange={(e) => setCompNote(e.target.value)}
+                value={labCaption}
+                onChange={(e) => setLabCaption(e.target.value)}
               />
             </div>
 
             <div className="notecard-preview">
-              <div className="notecard-to">FOR {compTo.trim() || 'YOU'}</div>
-              <p className="notecard-body">“{compNote || 'Written in flowers.'}”</p>
-              <span className="notecard-seal" style={{ background: compRibbon }} />
+              <div className="notecard-to">{labLabel.trim() || `PLATE ${BOUQUETS[labIdx].number}`}</div>
+              <p className="notecard-body">“{labCaption || 'Interactive botanical study.'}”</p>
+              <span className="notecard-seal" style={{ background: labRibbon }} />
             </div>
 
-            <button type="button" className="primary-btn" onClick={addCurrentToBag}>
-              Seal & Add to Bag — €{BOUQUETS[compIdx].price + SIZE_MULTIPLIERS[compSize]}
+            <button type="button" className="primary-btn" onClick={saveCurrentStudy}>
+              Save Preset Snapshot
             </button>
           </div>
         </div>
       )}
 
-      {/* Bag Slide-Over Drawer */}
-      {drawer === 'bag' && (
+      {/* Saved Presets Drawer */}
+      {drawer === 'saved' && (
         <div className="drawer-backdrop" onClick={() => setDrawer(null)}>
-          <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Your bag">
+          <div className="drawer-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Saved presets">
             <div className="drawer-head">
-              <h2 className="drawer-title">Your Bag ({bagCount})</h2>
+              <h2 className="drawer-title">Saved ({saved.length})</h2>
               <button type="button" className="close-btn" onClick={() => setDrawer(null)} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
 
-            {orderPlaced ? (
+            {snapshotCleared ? (
               <div style={{ textAlign: 'center', margin: 'auto 0', padding: '2rem 0' }}>
                 <div
                   style={{
@@ -753,32 +732,33 @@ export default function App() {
                 >
                   <Check size={22} />
                 </div>
-                <h3 className="drawer-title" style={{ marginBottom: '0.5rem' }}>Sealed & scheduled.</h3>
+                <h3 className="drawer-title" style={{ marginBottom: '0.5rem' }}>Burst triggered.</h3>
                 <p style={{ fontSize: '0.88rem', lineHeight: 1.55, color: 'rgba(36,30,28,0.68)' }}>
-                  Your botanical letter is being hand-tied in our atelier now. (Demo checkout — no payment was charged.)
+                  Watch the petal storm replay behind the drawer — your saved list is cleared for a fresh run.
                 </p>
                 <button type="button" className="primary-btn" style={{ marginTop: '1.5rem' }} onClick={() => setDrawer(null)}>
-                  Continue browsing
+                  Back to showcase
                 </button>
               </div>
-            ) : bag.length === 0 ? (
+            ) : saved.length === 0 ? (
               <div style={{ margin: 'auto 0', textAlign: 'center' }}>
-                <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', fontStyle: 'italic' }}>
-                  No letters waiting yet.
+                <Bookmark size={26} strokeWidth={1.2} style={{ opacity: 0.4, marginBottom: '0.75rem' }} />
+                <p style={{ fontFamily: 'var(--font-serif)', fontSize: '1.5rem', fontStyle: 'italic', marginTop: 0 }}>
+                  No saved studies yet.
                 </p>
-                <button type="button" className="primary-btn" onClick={() => openComposerFor(Math.min(slideIndex, 5))}>
-                  Write your first bouquet
+                <button type="button" className="primary-btn" onClick={() => openStudioFor(Math.min(slideIndex, 5))}>
+                  Open Stage Lab
                 </button>
               </div>
             ) : (
               <>
                 <div style={{ flex: 1 }}>
-                  {bag.map((item) => (
+                  {saved.map((item) => (
                     <div key={item.uid} className="bag-item">
                       <div style={{ display: 'flex', gap: '0.9rem', alignItems: 'center' }}>
                         <img
                           src={BOUQUET_IMAGES[item.bouquetId]}
-                          alt={item.title}
+                          alt={item.watermark}
                           style={{
                             width: 58,
                             height: 76,
@@ -788,48 +768,45 @@ export default function App() {
                         />
                         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                           <div className="bag-item-top">
-                            <span className="bag-item-name">{item.title}</span>
-                            <span>€{item.unitPrice * item.qty}</span>
+                            <span className="bag-item-name">{item.label}</span>
+                            <span
+                              style={{
+                                width: 14,
+                                height: 14,
+                                borderRadius: '999px',
+                                background: item.ribbonColor,
+                                display: 'inline-block',
+                              }}
+                              title="Ribbon tint"
+                            />
                           </div>
                           <span className="bag-item-meta">
-                            {item.size} · For {item.to}
+                            Plate {item.plateNumber} · {item.watermark} · {item.density}
                           </span>
-                          <span className="bag-item-note">“{item.note}”</span>
+                          <span className="bag-item-note">“{item.caption}”</span>
                         </div>
                       </div>
                       <div className="qty-row">
-                        <div className="qty-controls">
-                          <button
-                            type="button"
-                            aria-label="Decrease quantity"
-                            onClick={() =>
-                              setBag((prev) =>
-                                prev
-                                  .map((p) => (p.uid === item.uid ? { ...p, qty: p.qty - 1 } : p))
-                                  .filter((p) => p.qty > 0),
-                              )
-                            }
-                          >
-                            <Minus size={12} />
-                          </button>
-                          <span>{item.qty}</span>
-                          <button
-                            type="button"
-                            aria-label="Increase quantity"
-                            onClick={() =>
-                              setBag((prev) =>
-                                prev.map((p) => (p.uid === item.uid ? { ...p, qty: p.qty + 1 } : p)),
-                              )
-                            }
-                          >
-                            <Plus size={12} />
-                          </button>
-                        </div>
                         <button
                           type="button"
-                          aria-label="Remove item"
+                          className="nav-link"
+                          style={{ fontSize: '0.68rem', letterSpacing: '0.14em', textTransform: 'uppercase' }}
+                          onClick={() => {
+                            const targetIdx = BOUQUETS.findIndex((b) => b.id === item.bouquetId);
+                            if (targetIdx >= 0) {
+                              goToSlide(targetIdx);
+                              sceneRef.current?.tintBouquet(targetIdx, item.wrapColor, item.ribbonColor);
+                              setDrawer(null);
+                            }
+                          }}
+                        >
+                          Apply preset
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Remove preset"
                           style={{ opacity: 0.55 }}
-                          onClick={() => setBag((prev) => prev.filter((p) => p.uid !== item.uid))}
+                          onClick={() => setSaved((prev) => prev.filter((p) => p.uid !== item.uid))}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -839,21 +816,17 @@ export default function App() {
                 </div>
 
                 <div className="bag-footer">
-                  <div className="subtotal-row">
-                    <span>Subtotal</span>
-                    <span className="subtotal-price">€{bagTotal}</span>
-                  </div>
                   <button
                     type="button"
                     className="primary-btn"
                     onClick={() => {
                       soundEngine.play('letter_seal');
                       sceneRef.current?.triggerCelebrationBurst();
-                      setOrderPlaced(true);
-                      setBag([]);
+                      setSnapshotCleared(true);
+                      setSaved([]);
                     }}
                   >
-                    Send these letters · €{bagTotal}
+                    Trigger Petal Burst & Clear
                   </button>
                 </div>
               </>
